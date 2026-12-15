@@ -54,6 +54,24 @@ test.describe('Filter', () => {
     }).toPass({ timeout: 5_000 });
   });
 
+  test('shows all ancestors when a grandchild matches filter', async ({ lif, backlogPage, page }) => {
+    const epicId = lif.create('Parity Epic', { status: 'todo', type: 'epic' });
+    const featureId = lif.create('Views Feature', { status: 'todo', type: 'feature' });
+    const taskId = lif.create('Facet Bar Task', { status: 'todo', type: 'task' });
+    lif.run(['update', featureId, '--parent', epicId]);
+    lif.run(['update', taskId, '--parent', featureId]);
+    lif.create('Unrelated Item', { status: 'todo', type: 'task' });
+
+    await backlogPage.goto(4);
+
+    await page.getByTestId('filter-input').fill('facet');
+
+    await expect(async () => {
+      const titles = await backlogPage.getItemTitles();
+      expect(titles).toEqual(['Parity Epic', 'Views Feature', 'Facet Bar Task']);
+    }).toPass({ timeout: 5_000 });
+  });
+
   test('clear button resets filter', async ({ lif, backlogPage, page }) => {
     lif.create('Alpha', { status: 'todo', type: 'task' });
     lif.create('Bravo', { status: 'todo', type: 'task' });

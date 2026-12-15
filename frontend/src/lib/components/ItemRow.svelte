@@ -2,7 +2,7 @@
   import type { Item } from '#lib/items.svelte.js';
   import { itemsStore } from '#lib/items.svelte.js';
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
-  import { matchesFilter } from '#lib/filter.js';
+  import { subtreeMatchesFilter } from '#lib/filter.js';
   import ItemCard from './ItemCard.svelte';
   import ItemRow from './ItemRow.svelte';
 
@@ -32,7 +32,11 @@
 
   const children = $derived(itemsStore.children(item.id));
   const filteredChildren = $derived(
-    filterText ? children.filter((child) => matchesFilter(child, filterText)) : children
+    filterText
+      ? children.filter((child) =>
+          subtreeMatchesFilter(child, filterText, (id) => itemsStore.children(id))
+        )
+      : children
   );
 
   function handleClick(e: MouseEvent) {

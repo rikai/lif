@@ -5,7 +5,7 @@
 
   let { planningView }: { planningView: 'backlog' | 'board' } = $props();
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
-  import { matchesFilter } from '#lib/filter.js';
+  import { subtreeMatchesFilter } from '#lib/filter.js';
   import ItemRow from '#lib/components/ItemRow.svelte';
   import BoardView from '#lib/components/BoardView.svelte';
   import ItemPane from '#lib/components/ItemPane.svelte';
@@ -20,10 +20,7 @@
   function filterItems(items: typeof topLevelItems) {
     const text = ui.filterText;
     if (!text) return items;
-    return items.filter((item) => {
-      if (matchesFilter(item, text)) return true;
-      return itemsStore.children(item.id).some((child) => matchesFilter(child, text));
-    });
+    return items.filter((item) => subtreeMatchesFilter(item, text, (id) => itemsStore.children(id)));
   }
 
   const filteredTodoItems = $derived(filterItems(topLevelItems.filter((b) => b.status === 'todo')));
