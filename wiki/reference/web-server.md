@@ -142,7 +142,7 @@ The frontend (SvelteKit) is embedded in the binary. No second server is needed.
 - `/planning` is the **Backlog**: two sections, Todo and Draft, with top-level items and their children nested.
 - `/planning/board` is the **Board**: three fixed columns Todo, In Progress, Completed. Dragging a card sets `status` and `order`.
 - `/workspace/<id>` is the workspace of a Git worktree: agent chat, changes, terminal. It appears only when `agent.enabled` is true. A **Run** button appears when `worktree.run` is set.
-- The UI has a filter field (substring over title, type, status, ID, tags). It does not use [search syntax](../search-syntax/).
+- The UI has a filter field (substring over title, type, status, ID, tags). It does not use [search syntax](../search-syntax/). In the Backlog, an item stays visible when it or anything nested under it matches, at any depth.
 - The UI keeps layout in `localStorage` under `lif-planning-chat`, `lif-changes-pane`, `lif-filter-text`, `lif-theme`, `lif-dark-flavour` and `lif-split-<panel>`. The selected item is mirrored as `?item=<id>`, so `http://localhost:8080/?item=<id>` is a deep link.
 - There is no settings page. The theme button at the right end of the toolbar switches between Auto, Light and Dark; see [Theme](#theme).
 - Statuses, types and priorities come from `.lif.yml`: the built-in lists plus your entries, in config order (the order also sorts items, as in the CLI). Badges, card borders and priority labels use the `color` of their entry, a Catppuccin tone name or `#rrggbb`. An entry without a valid colour, and a name the config does not list, gets a neutral grey. The server reads the config at start: restart `lif-serve` after a change and reload the page.
