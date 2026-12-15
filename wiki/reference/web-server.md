@@ -140,10 +140,11 @@ Limits: request body 10 MB, 100 concurrent WebSocket upgrades (then 503), read a
 The frontend (SvelteKit) is embedded in the binary. No second server is needed.
 
 - `/planning` is the **Backlog**: two sections, Todo and Draft, with top-level items and their children nested.
+  A parent has a chevron that collapses its children; a collapsed parent shows how many direct children it hides. Each section header has **Expand all** and **Collapse all** buttons. Parents start expanded. While the filter has text, every match is shown and the chevrons are disabled. Selecting an item, including through a `?item=` link, expands its ancestors.
 - `/planning/board` is the **Board**: three fixed columns Todo, In Progress, Completed. Dragging a card sets `status` and `order`.
 - `/workspace/<id>` is the workspace of a Git worktree: agent chat, changes, terminal. It appears only when `agent.enabled` is true. A **Run** button appears when `worktree.run` is set.
 - The UI has a filter field (substring over title, type, status, ID, tags). It does not use [search syntax](../search-syntax/).
-- The UI keeps layout in `localStorage` under `lif-planning-chat`, `lif-changes-pane`, `lif-filter-text`, `lif-theme`, `lif-dark-flavour` and `lif-split-<panel>`. The selected item is mirrored as `?item=<id>`, so `http://localhost:8080/?item=<id>` is a deep link.
+- The UI keeps layout in `localStorage` under `lif-planning-chat`, `lif-changes-pane`, `lif-filter-text`, `lif-backlog-collapsed` (the IDs of collapsed Backlog parents), `lif-theme`, `lif-dark-flavour` and `lif-split-<panel>`. The selected item is mirrored as `?item=<id>`, so `http://localhost:8080/?item=<id>` is a deep link.
 - There is no settings page. The theme button at the right end of the toolbar switches between Auto, Light and Dark; see [Theme](#theme).
 - Statuses, types and priorities come from `.lif.yml`: the built-in lists plus your entries, in config order (the order also sorts items, as in the CLI). Badges, card borders and priority labels use the `color` of their entry, a Catppuccin tone name or `#rrggbb`. An entry without a valid colour, and a name the config does not list, gets a neutral grey. The server reads the config at start: restart `lif-serve` after a change and reload the page.
 - The Backlog sections (Todo, Draft) and the Board columns (Todo, In Progress, Completed) stay fixed. A top-level item whose status has no section or column, such as `scrapped` or a custom status, is not listed; it appears under its parent and opens from its `?item=<id>` link.

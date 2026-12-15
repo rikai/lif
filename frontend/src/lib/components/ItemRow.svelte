@@ -2,6 +2,7 @@
   import type { Item } from '#lib/items.svelte.js';
   import { itemsStore } from '#lib/items.svelte.js';
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
+  import { backlogCollapse } from '#lib/backlogCollapse.svelte.js';
   import { matchesFilter } from '#lib/filter.js';
   import ItemCard from './ItemCard.svelte';
   import ItemRow from './ItemRow.svelte';
@@ -34,6 +35,14 @@
   const filteredChildren = $derived(
     filterText ? children.filter((child) => matchesFilter(child, filterText)) : children
   );
+
+  // An active filter shows matching children even under a collapsed parent.
+  const expanded = $derived(!!filterText || !backlogCollapse.isCollapsed(item.id));
+
+  function toggleCollapsed(e: MouseEvent) {
+    e.stopPropagation();
+    backlogCollapse.toggle(item.id);
+  }
 
   function handleClick(e: MouseEvent) {
     e.stopPropagation();
@@ -69,10 +78,33 @@
       variant="list"
       selected={selectedId === item.id}
       onclick={() => onSelect?.(item)}
-    />
+    >
+      {#snippet leading()}
+        {#if children.length > 0}
+          <button
+            class="flex shrink-0 cursor-pointer items-center gap-0.5 rounded-sm text-text-faint transition-colors hover:text-text-muted disabled:cursor-default disabled:opacity-50"
+            data-testid="collapse-toggle"
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Collapse children' : 'Expand children'}
+            title={filterText ? 'Clear the filter to collapse' : undefined}
+            disabled={!!filterText}
+            onclick={toggleCollapsed}
+            onkeydown={(e) => e.stopPropagation()}
+          >
+            <span class={['size-4', expanded ? 'icon-[uil--angle-down]' : 'icon-[uil--angle-right]']}
+            ></span>
+            {#if !expanded}
+              <span class="badge-sm bg-surface-alt text-text-muted" data-testid="hidden-count">{children.length}</span>
+            {/if}
+          </button>
+        {:else}
+          <span class="size-4 shrink-0"></span>
+        {/if}
+      {/snippet}
+    </ItemCard>
   </div>
 
-  {#if filteredChildren.length > 0}
+  {#if expanded && filteredChildren.length > 0}
     <div
       class="ml-6"
       ondragover={(e) => backlogDrag.hoverList(e, item.id, filteredChildren.length)}

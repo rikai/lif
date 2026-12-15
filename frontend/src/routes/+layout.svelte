@@ -9,6 +9,7 @@
   import { agentStatusesStore } from '#lib/agentStatuses.svelte.js';
   import { configStore } from '#lib/config.svelte.js';
   import { ui } from '#lib/uiState.svelte.js';
+  import { backlogCollapse } from '#lib/backlogCollapse.svelte.js';
   import { theme } from '#lib/theme.svelte.js';
   import ItemForm from '#lib/components/ItemForm.svelte';
   import Sidebar from '#lib/components/Sidebar.svelte';
@@ -23,6 +24,7 @@
     ui.showPlanningChat = data.showPlanningChat;
     ui.showChanges = data.showChanges;
     ui.filterText = data.filterText;
+    backlogCollapse.init(data.backlogCollapsed);
   });
 
   // Sync UIState from URL path on every navigation

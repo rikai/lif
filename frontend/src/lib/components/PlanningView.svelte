@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { pointerClick } from '#lib/actions/pointerClick.js';
   import { itemsStore } from '#lib/items.svelte.js';
   import { ui } from '#lib/uiState.svelte.js';
@@ -6,6 +7,8 @@
   let { planningView }: { planningView: 'backlog' | 'board' } = $props();
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
   import { matchesFilter } from '#lib/filter.js';
+  import { backlogCollapse } from '#lib/backlogCollapse.svelte.js';
+  import { ancestorIds, parentIdsInSubtrees } from '#lib/collapse.js';
   import ItemRow from '#lib/components/ItemRow.svelte';
   import BoardView from '#lib/components/BoardView.svelte';
   import ItemPane from '#lib/components/ItemPane.svelte';
@@ -30,6 +33,28 @@
   const filteredDraftItems = $derived(
     filterItems(topLevelItems.filter((b) => b.status === 'draft'))
   );
+
+  // A selected item (click, board, ?item= link) must be visible: expand its ancestors.
+  // Keyed on the ancestor chain as a string, so the effect fires when the selection
+  // changes or its chain resolves (a ?item= link is applied before items load), but
+  // not on unrelated item updates: collapsing a selected item's parent afterwards sticks.
+  const selectedAncestors = $derived(
+    ui.selectedItemId
+      ? ancestorIds(ui.selectedItemId, (id) => itemsStore.get(id)?.parentId).join(',')
+      : ''
+  );
+  $effect(() => {
+    if (planningView !== 'backlog' || !selectedAncestors) return;
+    const ids = selectedAncestors.split(',');
+    untrack(() => backlogCollapse.setAll(ids, false));
+  });
+
+  function sectionParentIds(items: typeof topLevelItems): string[] {
+    return parentIdsInSubtrees(
+      items.map((b) => b.id),
+      (id) => itemsStore.children(id).map((b) => b.id)
+    );
+  }
 
   function handleKeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === '/')) {
@@ -88,6 +113,7 @@
             <!-- Clicking empty space clears the selection; Escape does the same. -->
             <div class="min-h-0 flex-1 overflow-auto bg-surface-alt" use:pointerClick={handlePlanningClick}>
               {#snippet backlogSection(items: typeof filteredTodoItems, status: string, label: string)}
+                {@const parentIds = sectionParentIds(items)}
                 <div
                   class="p-3"
                   ondragover={(e) => backlogDrag.hoverList(e, null, items.length, status)}
@@ -95,10 +121,30 @@
                   ondrop={(e) => backlogDrag.drop(e, null, items)}
                   role="list"
                 >
-                  <h3 class="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-text-faint">
-                    {label}
-                    <span class="font-normal">{items.length}</span>
-                  </h3>
+                  <div class="mb-2 flex items-center gap-1 px-1">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-text-faint">
+                      {label}
+                      <span class="font-normal">{items.length}</span>
+                    </h3>
+                    {#if parentIds.length > 0 && !ui.filterText}
+                      <button
+                        class="ml-auto btn-icon cursor-pointer"
+                        title="Expand all"
+                        aria-label="Expand all in {label}"
+                        onclick={() => backlogCollapse.setAll(parentIds, false)}
+                      >
+                        <span class="icon-[uil--angle-double-down] size-4"></span>
+                      </button>
+                      <button
+                        class="btn-icon cursor-pointer"
+                        title="Collapse all"
+                        aria-label="Collapse all in {label}"
+                        onclick={() => backlogCollapse.setAll(parentIds, true)}
+                      >
+                        <span class="icon-[uil--angle-double-up] size-4"></span>
+                      </button>
+                    {/if}
+                  </div>
                   {#each items as item, i (item.id)}
                     <ItemRow
                       {item}

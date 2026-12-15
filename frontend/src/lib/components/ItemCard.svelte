@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Item } from '#lib/items.svelte.js';
   import { itemsStore } from '#lib/items.svelte.js';
   import { worktreeStore } from '#lib/worktrees.svelte.js';
@@ -13,9 +14,11 @@
     variant?: 'list' | 'board' | 'compact';
     selected?: boolean;
     onclick?: () => void;
+    /** Content before the ID in the list/compact row (e.g. the Backlog collapse toggle) */
+    leading?: Snippet;
   }
 
-  let { item, variant = 'list', selected = false, onclick }: Props = $props();
+  let { item, variant = 'list', selected = false, onclick, leading }: Props = $props();
 
   const linkedWorktreeId = $derived(worktreeStore.worktreeForItem(item.id));
   const hasWorktree = $derived(variant !== 'compact' && !!linkedWorktreeId);
@@ -113,6 +116,7 @@
   {:else}
     <!-- List / Compact: single-row layout -->
     <div class="flex min-w-0 items-center gap-2">
+      {@render leading?.()}
       <code
         class={['shrink-0 text-text-faint', variant === 'compact' ? 'text-[9px]' : 'text-[10px]']}
         >{item.id.slice(-4)}</code

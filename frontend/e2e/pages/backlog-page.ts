@@ -69,6 +69,13 @@ export class BacklogPage {
     return this.itemRows.filter({ hasText: title }).first();
   }
 
+  /** The collapse toggle on a parent item's own card (not a descendant's). */
+  collapseToggle(title: string): Locator {
+    return this.page.locator(
+      `[role="button"]:has(> div > span.text-sm:text-is("${title}")) [data-testid="collapse-toggle"]`
+    );
+  }
+
   /**
    * Get the draggable card element for an item, identified by title.
    * Each [draggable] div contains only its own card's content (not descendants),
