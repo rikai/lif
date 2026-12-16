@@ -2,7 +2,7 @@
   import type { Item } from '#lib/items.svelte.js';
   import { itemsStore, sortItems } from '#lib/items.svelte.js';
   import { applyDrop } from '#lib/dragOrder.js';
-  import { matchesFilter } from '#lib/filter.js';
+  import { matchesFacets, matchesFilter } from '#lib/filter.js';
   import { client } from '#lib/graphqlClient.js';
   import { ui } from '#lib/uiState.svelte.js';
   import { statusTone, typeTone } from '#lib/styles.js';
@@ -41,7 +41,11 @@
     // sortItems already handles order → priority → type → title sorting
     return sortItems(
       itemsStore.all.filter(
-        (b) => b.status === status && b.status !== 'scrapped' && matchesFilter(b, ui.filterText)
+        (b) =>
+          b.status === status &&
+          b.status !== 'scrapped' &&
+          matchesFilter(b, ui.filterText) &&
+          matchesFacets(b, ui.facets)
       )
     );
   }

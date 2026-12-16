@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import type { Item } from '#lib/items.svelte.js';
 import { itemsStore } from '#lib/items.svelte.js';
 import { stripRoot } from '#lib/paths.js';
+import { emptyFacets, writeFacetParams, type FacetName, type Facets } from '#lib/filter.js';
 
 class UIState {
   // Active view: 'planning' or an itemId for workspace view (derived from URL)
@@ -33,6 +34,10 @@ class UIState {
     // Restore the remembered item selection in the URL only when switching views
     if (viewChanged) {
       this.syncSelectedItemToUrl();
+    }
+    // Planning links carry no facets, so put the current ones back after every navigation
+    if (!workspaceMatch) {
+      this.syncFacetsToUrl();
     }
   }
 
@@ -139,6 +144,39 @@ class UIState {
       localStorage.setItem('lif-filter-text', text);
     } else {
       localStorage.removeItem('lif-filter-text');
+    }
+  }
+
+  // Facet filters and the Archive toggle (persisted in the URL, so a filtered view is a link)
+  facets = $state<Facets>(emptyFacets());
+  showArchived = $state(false);
+
+  toggleFacet(name: FacetName, value: string) {
+    const values = this.facets[name];
+    this.facets = {
+      ...this.facets,
+      [name]: values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
+    };
+    this.syncFacetsToUrl();
+  }
+
+  /** Clears the facets but keeps Archive, as the TUI's clear does. */
+  clearFacets() {
+    this.facets = emptyFacets();
+    this.syncFacetsToUrl();
+  }
+
+  toggleArchived() {
+    this.showArchived = !this.showArchived;
+    this.syncFacetsToUrl();
+  }
+
+  private syncFacetsToUrl() {
+    const url = new URL(window.location.href);
+    const before = url.search;
+    writeFacetParams(url.searchParams, this.facets, this.showArchived);
+    if (url.search !== before) {
+      window.history.replaceState(window.history.state, '', url);
     }
   }
 

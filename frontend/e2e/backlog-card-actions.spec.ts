@@ -17,15 +17,17 @@ test.describe('Backlog card actions', () => {
     backlogPage,
     page
   }) => {
-    // Only todo/draft items are listed at top level, but a card's children are
-    // listed whatever their status — so a completed child is where the Archive
-    // button is actually reachable in the backlog.
+    // Only todo/draft items are listed at top level, but with the facet bar's
+    // Archive toggle on, a card's completed children are listed too — so a
+    // completed child is where the Archive button is reachable in the backlog.
     const parentId = lif.create('Parent Item', { status: 'todo', type: 'epic' });
     const childId = lif.create('Done Child', { status: 'todo', type: 'task' });
     lif.run(['update', childId, '--parent', parentId]);
     lif.update(childId, { status: 'completed' });
 
-    await backlogPage.goto(2);
+    await backlogPage.goto(1);
+    await page.getByTestId('facet-archive').click();
+    await expect(backlogPage.itemRows).toHaveCount(2);
 
     const child = page.locator(`.item-row[data-item-id="${childId}"]`);
     await expect(child).toBeVisible();

@@ -2,7 +2,6 @@
   import type { Item } from '#lib/items.svelte.js';
   import { itemsStore } from '#lib/items.svelte.js';
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
-  import { subtreeMatchesFilter } from '#lib/filter.js';
   import ItemCard from './ItemCard.svelte';
   import ItemRow from './ItemRow.svelte';
 
@@ -14,7 +13,8 @@
     depth?: number;
     selectedId?: string | null;
     onSelect?: (item: Item) => void;
-    filterText?: string;
+    /** Items left visible by the search, facets and Archive; null shows every child */
+    visibleIds?: Set<string> | null;
     /** Status of the backlog section this item is in (for cross-section drag) */
     sectionStatus?: string;
   }
@@ -26,17 +26,13 @@
     depth = 0,
     selectedId = null,
     onSelect,
-    filterText = '',
+    visibleIds = null,
     sectionStatus
   }: Props = $props();
 
   const children = $derived(itemsStore.children(item.id));
   const filteredChildren = $derived(
-    filterText
-      ? children.filter((child) =>
-          subtreeMatchesFilter(child, filterText, (id) => itemsStore.children(id))
-        )
-      : children
+    visibleIds ? children.filter((child) => visibleIds.has(child.id)) : children
   );
 
   function handleClick(e: MouseEvent) {
@@ -92,7 +88,7 @@
           depth={depth + 1}
           {selectedId}
           {onSelect}
-          {filterText}
+          {visibleIds}
           {sectionStatus}
         />
       {/each}

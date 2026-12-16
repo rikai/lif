@@ -23,6 +23,8 @@
     ui.showPlanningChat = data.showPlanningChat;
     ui.showChanges = data.showChanges;
     ui.filterText = data.filterText;
+    ui.facets = data.facets;
+    ui.showArchived = data.showArchived;
   });
 
   // Sync UIState from URL path on every navigation

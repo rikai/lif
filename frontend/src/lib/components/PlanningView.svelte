@@ -5,22 +5,35 @@
 
   let { planningView }: { planningView: 'backlog' | 'board' } = $props();
   import { backlogDrag } from '#lib/backlogDrag.svelte.js';
-  import { subtreeMatchesFilter } from '#lib/filter.js';
+  import { facetsActive, isArchived, matchesFacets, matchesFilter, visibleItemIds } from '#lib/filter.js';
   import ItemRow from '#lib/components/ItemRow.svelte';
   import BoardView from '#lib/components/BoardView.svelte';
   import ItemPane from '#lib/components/ItemPane.svelte';
   import SplitPane from '#lib/components/SplitPane.svelte';
   import FilterInput from '#lib/components/FilterInput.svelte';
+  import FacetBar from '#lib/components/FacetBar.svelte';
   import ViewToolbar from '#lib/components/ViewToolbar.svelte';
 
   let filterInput = $state<FilterInput | null>(null);
 
   const topLevelItems = $derived(itemsStore.all.filter((b) => !b.parentId));
 
+  // Items that match the search, facets and Archive, plus their ancestors; null shows everything.
+  const visibleIds = $derived.by(() => {
+    const { filterText, facets, showArchived } = ui;
+    if (!filterText && showArchived && !facetsActive(facets)) return null;
+    return visibleItemIds(
+      itemsStore.all,
+      (b) =>
+        matchesFilter(b, filterText) &&
+        matchesFacets(b, facets) &&
+        (showArchived || !isArchived(b))
+    );
+  });
+
   function filterItems(items: typeof topLevelItems) {
-    const text = ui.filterText;
-    if (!text) return items;
-    return items.filter((item) => subtreeMatchesFilter(item, text, (id) => itemsStore.children(id)));
+    const visible = visibleIds;
+    return visible ? items.filter((item) => visible.has(item.id)) : items;
   }
 
   const filteredTodoItems = $derived(filterItems(topLevelItems.filter((b) => b.status === 'todo')));
@@ -73,6 +86,7 @@
     <div class="mx-3 w-60">
       <FilterInput bind:this={filterInput} />
     </div>
+    <FacetBar showArchive={planningView === 'backlog'} />
     {#snippet right()}
       <button class="btn-primary" onclick={() => ui.openCreateForm()}>+ New Item</button>
     {/snippet}
@@ -103,7 +117,7 @@
                       index={i}
                       selectedId={ui.currentItem?.id}
                       onSelect={(b) => ui.selectItem(b)}
-                      filterText={ui.filterText}
+                      {visibleIds}
                       sectionStatus={status}
                     />
                   {:else}
