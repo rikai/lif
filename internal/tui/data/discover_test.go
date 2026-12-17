@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/rierek/lif/pkg/config"
 )
 
 func TestDiscoverFindsConfigUpward(t *testing.T) {
@@ -25,6 +27,11 @@ func TestDiscoverFindsConfigUpward(t *testing.T) {
 
 func TestDiscoverErrorsWhenNoConfigFound(t *testing.T) {
 	tmp := t.TempDir()
+	// FindRepo walks to the filesystem root; a config in a parent of the temp
+	// dir (a developer's home) would be found.
+	if found, _ := config.FindConfig(tmp); found != "" {
+		t.Skipf("a config above the temp dir would be found: %s", found)
+	}
 
 	if _, err := FindRepo(tmp); err == nil {
 		t.Fatal("FindRepo() error = nil, want error")
