@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	gopty "github.com/aymanbagabas/go-pty"
@@ -82,6 +84,8 @@ type Session struct {
 	clientCh chan []byte
 
 	done chan struct{} // closed when readLoop exits (shell exited)
+
+	closeOnce sync.Once
 }
 
 // Write sends input to the PTY.
@@ -177,15 +181,18 @@ func (s *Session) readLoop() {
 	}
 }
 
-// Close kills the process and closes the PTY.
+// Close kills the process and closes the PTY. Later calls do nothing: on
+// Windows a second close of the pseudo console corrupts the heap.
 func (s *Session) Close() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-	}
-	_ = s.pty.Close()
-	_ = s.cmd.Wait()
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.cmd.Process != nil {
+			_ = s.cmd.Process.Kill()
+		}
+		_ = s.pty.Close()
+		_ = s.cmd.Wait()
+	})
 }
 
 // closeSlave closes the slave end of a Unix PTY in the parent process after
@@ -209,6 +216,25 @@ func defaultShell() string {
 		return shell
 	}
 	return "/bin/sh"
+}
+
+// shellArgs returns the arguments that start shell as an interactive login
+// shell, or, when command is set, that run command and exit. pwsh and cmd.exe
+// have no -l or -c.
+func shellArgs(shell, command string) []string {
+	if runtime.GOOS != "windows" {
+		if command == "" {
+			return []string{"-l"}
+		}
+		return []string{"-l", "-c", command}
+	}
+	if command == "" {
+		return nil
+	}
+	if strings.EqualFold(filepath.Base(shell), "cmd.exe") {
+		return []string{"/c", command}
+	}
+	return []string{"-NoLogo", "-Command", command}
 }
 
 // EnvFunc returns extra environment variables for a given session ID.
@@ -282,7 +308,7 @@ func (m *Manager) createLocked(sessionID, workDir string, cols, rows uint16) (*S
 		env = append(env, m.envFunc(sessionID)...)
 	}
 
-	cmd := p.Command(shell, "-l")
+	cmd := p.Command(shell, shellArgs(shell, "")...)
 	cmd.Dir = workDir
 	cmd.Env = env
 
@@ -336,7 +362,7 @@ func (m *Manager) CreateWithCommand(sessionID, workDir string, cols, rows uint16
 		env = append(env, m.envFunc(sessionID)...)
 	}
 
-	cmd := p.Command(shell, "-l", "-c", command)
+	cmd := p.Command(shell, shellArgs(shell, command)...)
 	cmd.Dir = workDir
 	cmd.Env = env
 
