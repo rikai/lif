@@ -374,10 +374,6 @@ func TestCreateWithCommand(t *testing.T) {
 }
 
 func TestCreateWithCommandExits(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		// ConPTY keeps the output open after the command exits (lif-jw87).
-		t.Skip("sessions do not end on Windows when the command exits")
-	}
 	mgr := NewManager(nil)
 	defer mgr.Shutdown()
 
