@@ -1,0 +1,86 @@
+# Throwaway: verifies the windows-go-tests PR on real runners before it is
+# opened. Never part of the PR branch.
+name: ci-check
+
+on:
+  push:
+    branches: ["ci-check-windows-go-tests-2"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The real test.yml (Linux build + the new Windows job) at the branch tip.
+  tip:
+    uses: ./.github/workflows/test.yml
+
+  # Each commit on its own, on Linux.
+  per-commit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        sha:
+          - 3ca9a9ba2f3b561921a0a47eede556b801450c7f
+          - 550e704c896400b4b5bf0a473fb96e3ec1621586
+          - 0a64642e7f7bf775d432717cdf05a777e0338b5c
+          - eb389f25f5f6808a3cdf37204f6ae5bc4bc0511b
+          - edc83dbb5be6b964907a1eb5e7c66252da42e36e
+          - 9b32110114b053178dbb0f079b3f10009483c5fe
+          - 0d13177280e10ea1624a87f5ec98ba47bee02f7b
+          - a74af243798ee8b54c3b06d697d2771842cc3009
+          - d8c045eeb81e17e0b7ec9e60e42d0a5876afdcd5
+          - a63f626f9a693a88c16b1c9860d974d8f3ccb0eb
+          - 1c37494abbd7cc0825fffc47bd4770c349ff234c
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+          fetch-depth: 0
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - name: Install mise and just
+        shell: bash
+        run: |
+          curl https://mise.run | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/share/mise/shims" >> $GITHUB_PATH
+          "$HOME/.local/bin/mise" use -g just@1
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: mise run deps
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium chromium-headless-shell
+      - name: mise build
+        run: mise build
+      - name: mise test
+        run: mise test
+      - name: just lint
+        if: success() || failure()
+        run: just lint
+      - name: just test
+        if: success() || failure()
+        run: just test
+      - name: just test-web
+        if: success() || failure()
+        run: just test-web
+      - name: just check-web
+        if: success() || failure()
+        run: just check-web
+      - name: just test-e2e
+        if: success() || failure()
+        run: just test-e2e
+      - name: Tree clean
+        if: success() || failure()
+        run: git status --porcelain && test -z "$(git status --porcelain)"
