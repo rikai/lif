@@ -1,50 +1,27 @@
-# Throwaway: verifies the windows-dev-tooling PR on real runners before it is
-# opened. Never part of the PR branch.
+# Throwaway: runs the lif-serve and dev:frontend mise tasks of PR #32 on Linux
+# with LIF_PORT/VITE_PORT unset, empty and set. Never part of the PR branch.
 name: ci-check
 
 on:
   push:
     branches: ["ci-check-windows-dev-tooling"]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  # The real test.yml (Linux build + the new Windows job) at the branch tip.
-  tip:
-    uses: ./.github/workflows/test.yml
-
-  # Each commit on its own, on Linux.
-  per-commit:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04]
-        sha:
-          - 76ba115628931e8fa7597998a9c6557d0bde88c3
-          - 3053ceb1a3899f18455debef4c2913c70377611a
-          - 1c1dad7f192c48cdf6809799e2ffd532e9317069
-          - 98fe15a6ff2b9ddf382fce350663a99341322754
-          - 69f4815f2a9f84f6003d3f81bb5bff59e67248f0
-          - 929e0611afae8ec33412f820dcf13d63d18643fa
-          - 1b9f64ecb1ed1c49739c05f8db8eee069b1e60ca
-    runs-on: ${{ matrix.os }}
+  ports:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.sha }}
-          fetch-depth: 0
-      - name: Install zsh
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y zsh
-      - name: Install mise and just
+          ref: 1b9f64ecb1ed1c49739c05f8db8eee069b1e60ca
+      - name: Install mise
         shell: bash
         run: |
           curl https://mise.run | sh
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           echo "$HOME/.local/share/mise/shims" >> $GITHUB_PATH
-          "$HOME/.local/bin/mise" use -g just@1
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:
@@ -55,28 +32,38 @@ jobs:
           node-version: "24"
       - name: Install dependencies
         run: mise run deps
-      - name: Install Playwright browsers
-        working-directory: frontend
-        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium chromium-headless-shell
       - name: mise build
         run: mise build
-      - name: mise test
-        run: mise test
-      - name: just lint
-        if: success() || failure()
-        run: just lint
-      - name: just test
-        if: success() || failure()
-        run: just test
-      - name: just test-web
-        if: success() || failure()
-        run: just test-web
-      - name: just check-web
-        if: success() || failure()
-        run: just check-web
-      - name: just test-e2e
-        if: success() || failure()
-        run: just test-e2e
-      - name: Tree clean
-        if: success() || failure()
-        run: git status --porcelain && test -z "$(git status --porcelain)"
+      - name: Run both tasks with each port setting
+        shell: bash
+        run: |
+          set +e -u +o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/../.beans"
+          fail=0
+          listening() { ss -ltnH "sport = :$1" | grep -q .; }
+          check() { # task mode port cors
+            local task=$1 mode=$2 port=$3 cors=$4 log="$RUNNER_TEMP/$1-$2.log"
+            case $mode in
+              unset) setsid env -u LIF_PORT -u VITE_PORT mise run "$task" >"$log" 2>&1 & ;;
+              empty) setsid env LIF_PORT= VITE_PORT= mise run "$task" >"$log" 2>&1 & ;;
+              set)   setsid env LIF_PORT=23456 VITE_PORT=23457 mise run "$task" >"$log" 2>&1 & ;;
+            esac
+            local pid=$!
+            for _ in $(seq 1 180); do listening "$port" && break; sleep 1; done
+            echo "::group::$task, ports $mode"; cat "$log"; echo "::endgroup::"
+            if listening "$port"; then echo "OK   $task, ports $mode: listens on $port"
+            else echo "FAIL $task, ports $mode: nothing on $port"; fail=1; fi
+            if [ -n "$cors" ]; then
+              if grep -qF -- "--cors-origin $cors" "$log"; then echo "OK   $task, ports $mode: --cors-origin $cors"
+              else echo "FAIL $task, ports $mode: no --cors-origin $cors in the command"; fail=1; fi
+            fi
+            kill -- -"$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+            for _ in $(seq 1 30); do listening "$port" || break; sleep 1; done
+          }
+          check lif-serve unset 22880 "http://localhost:5173,http://127.0.0.1:5173"
+          check lif-serve empty 22880 "http://localhost:5173,http://127.0.0.1:5173"
+          check lif-serve set   23456 "http://localhost:23457,http://127.0.0.1:23457"
+          check dev:frontend unset 5173 ""
+          check dev:frontend empty 5173 ""
+          check dev:frontend set   23457 ""
+          exit $fail
