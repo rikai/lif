@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	gopty "github.com/aymanbagabas/go-pty"
 )
 
 // testOverallBudget bounds the total wait. No inactivity timer: the first
@@ -146,6 +148,46 @@ func TestSessionResize(t *testing.T) {
 
 	if err := sess.Resize(120, 40); err != nil {
 		t.Fatalf("Resize failed: %v", err)
+	}
+}
+
+// resizePty is a pty that only counts Resize calls and closes.
+type resizePty struct {
+	gopty.Pty
+	resized int
+}
+
+func (p *resizePty) Resize(int, int) error { p.resized++; return nil }
+func (p *resizePty) Close() error          { return nil }
+
+// On Windows a resize after the pseudo console is closed would use a freed
+// handle, so Resize must not reach the pty then.
+func TestSessionResizeAfterClose(t *testing.T) {
+	p := &resizePty{}
+	s := &Session{pty: p}
+	if err := s.Resize(100, 30); err != nil || p.resized != 1 {
+		t.Fatalf("Resize before close: err %v, %d resizes; want nil, 1", err, p.resized)
+	}
+	s.closePty()
+	if err := s.Resize(120, 40); err != nil || p.resized != 1 {
+		t.Fatalf("Resize after close: err %v, %d resizes; want nil, 1", err, p.resized)
+	}
+}
+
+// The Windows shell must be an absolute path even with an empty PATH and
+// SystemRoot: go-pty looks a bare name up in the repository.
+func TestDefaultShellIsAbsoluteOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the default shell comes from $SHELL here")
+	}
+	t.Setenv("PATH", "")
+	t.Setenv("SystemRoot", "")
+	sh := defaultShell()
+	if !filepath.IsAbs(sh) || !strings.EqualFold(filepath.Base(sh), "powershell.exe") {
+		t.Fatalf("defaultShell() = %q, want an absolute path to powershell.exe", sh)
+	}
+	if _, err := os.Stat(sh); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -346,9 +388,6 @@ func init() {
 func envRef(name string) string {
 	if runtime.GOOS != "windows" {
 		return "$" + name
-	}
-	if strings.EqualFold(filepath.Base(defaultShell()), "cmd.exe") {
-		return "%" + name + "%"
 	}
 	return "$env:" + name
 }

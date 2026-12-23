@@ -3,15 +3,14 @@ package terminal
 import (
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	gopty "github.com/aymanbagabas/go-pty"
+
+	"github.com/rierek/lif/internal/stepshell"
 )
 
 const scrollbackSize = 64 * 1024 // 64KB
@@ -96,6 +95,7 @@ type Session struct {
 
 	closeOnce sync.Once
 	ptyOnce   sync.Once     // the pty must be closed exactly once, by waitLoop or Close
+	closed    bool          // set under mu once the pty is closed; Resize then does nothing
 	waited    chan struct{} // closed when waitLoop exits
 	lastRead  atomic.Int64  // unix nanoseconds of the last output read
 }
@@ -105,10 +105,14 @@ func (s *Session) Write(data []byte) (int, error) {
 	return s.pty.Write(data)
 }
 
-// Resize changes the PTY window size.
+// Resize changes the PTY window size. After the pty is closed it does nothing:
+// on Windows the pseudo console handle is freed by then.
 func (s *Session) Resize(cols, rows uint16) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
 	return s.pty.Resize(int(cols), int(rows))
 }
 
@@ -224,6 +228,7 @@ func (s *Session) closePty() {
 	s.ptyOnce.Do(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.closed = true
 		_ = s.pty.Close()
 	})
 }
@@ -248,13 +253,12 @@ func closeSlave(p gopty.Pty) {
 	}
 }
 
-// defaultShell returns the default shell for the current platform.
+// defaultShell returns the default shell for the current platform. On Windows
+// it is the PowerShell that runs task steps, by absolute path: go-pty looks a
+// bare name up in the working directory, which is the repository.
 func defaultShell() string {
 	if runtime.GOOS == "windows" {
-		if ps, err := exec.LookPath("pwsh.exe"); err == nil {
-			return ps
-		}
-		return "cmd.exe"
+		return stepshell.PowerShell()
 	}
 	if shell := os.Getenv("SHELL"); shell != "" {
 		return shell
@@ -262,10 +266,10 @@ func defaultShell() string {
 	return "/bin/sh"
 }
 
-// shellArgs returns the arguments that start shell as an interactive login
-// shell, or, when command is set, that run command and exit. pwsh and cmd.exe
-// have no -l or -c.
-func shellArgs(shell, command string) []string {
+// shellArgs returns the arguments that start the default shell as an
+// interactive login shell, or, when command is set, that run command and exit.
+// PowerShell has no -l or -c.
+func shellArgs(command string) []string {
 	if runtime.GOOS != "windows" {
 		if command == "" {
 			return []string{"-l"}
@@ -274,9 +278,6 @@ func shellArgs(shell, command string) []string {
 	}
 	if command == "" {
 		return nil
-	}
-	if strings.EqualFold(filepath.Base(shell), "cmd.exe") {
-		return []string{"/c", command}
 	}
 	return []string{"-NoLogo", "-Command", command}
 }
@@ -352,7 +353,7 @@ func (m *Manager) createLocked(sessionID, workDir string, cols, rows uint16) (*S
 		env = append(env, m.envFunc(sessionID)...)
 	}
 
-	cmd := p.Command(shell, shellArgs(shell, "")...)
+	cmd := p.Command(shell, shellArgs("")...)
 	cmd.Dir = workDir
 	cmd.Env = env
 
@@ -408,7 +409,7 @@ func (m *Manager) CreateWithCommand(sessionID, workDir string, cols, rows uint16
 		env = append(env, m.envFunc(sessionID)...)
 	}
 
-	cmd := p.Command(shell, shellArgs(shell, command)...)
+	cmd := p.Command(shell, shellArgs(command)...)
 	cmd.Dir = workDir
 	cmd.Env = env
 

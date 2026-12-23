@@ -6,7 +6,6 @@ package stepshell
 import (
 	"context"
 	"encoding/base64"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -25,7 +24,7 @@ import (
 // honor, so there a failing native command stops the script too.
 func Command(ctx context.Context, script, name string, args []string, errexit bool) *exec.Cmd {
 	if runtime.GOOS == "windows" {
-		return exec.CommandContext(ctx, powershell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", powershellScript(script, args, errexit))
+		return exec.CommandContext(ctx, PowerShell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", powershellScript(script, args, errexit))
 	}
 	flag := "-c"
 	if errexit {
@@ -42,15 +41,16 @@ func sh() string {
 	return "/bin/sh"
 }
 
-// powershell is pwsh from PATH, else Windows PowerShell from PATH, else from
-// its fixed place under SystemRoot.
-func powershell() string {
+// PowerShell is the absolute path of the PowerShell that runs steps on Windows:
+// pwsh from PATH, else Windows PowerShell from PATH, else from its fixed place
+// in the system directory.
+func PowerShell() string {
 	for _, name := range []string{"pwsh.exe", "powershell.exe"} {
 		if p, err := exec.LookPath(name); err == nil {
 			return p
 		}
 	}
-	return filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	return filepath.Join(systemDir(), "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
 // powershellScript puts a one-line prelude before script. The prelude writes

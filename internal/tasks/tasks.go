@@ -133,9 +133,9 @@ type IO struct {
 // Empty: Run returns "lif binary not found" before the first step.
 var LifPath string
 
-// lifVar matches a use of $LIF or ${LIF}, or of $env:LIF in PowerShell, not
-// of $LIF_ROOT.
-var lifVar = regexp.MustCompile(`\$\{?(env:)?LIF\b`)
+// lifVar matches a use of $LIF or ${LIF}, or of $env:LIF in PowerShell, where
+// $Env:LIF is the same variable, but not of $LIF_ROOT.
+var lifVar = regexp.MustCompile(`\$\{?(?i:env:)?LIF\b`)
 
 // usesLif reports whether a step of plan refers to $LIF. A task that does not
 // needs no lif binary.

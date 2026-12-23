@@ -374,6 +374,23 @@ func TestTP20_EmptyLifPath(t *testing.T) {
 	}
 }
 
+// PowerShell variable names ignore case, so $Env:LIF is $env:LIF.
+func TestLifVar(t *testing.T) {
+	for step, want := range map[string]bool{
+		`"$LIF" version`:     true,
+		`"${LIF}" version`:   true,
+		`& $env:LIF version`: true,
+		`& $Env:LIF version`: true,
+		`& $ENV:LIF version`: true,
+		`cd "$LIF_ROOT"`:     false,
+		`cd $Env:LIF_ROOT`:   false,
+	} {
+		if got := lifVar.MatchString(step); got != want {
+			t.Errorf("lifVar.MatchString(%q) = %v, want %v", step, got, want)
+		}
+	}
+}
+
 // A task that never refers to $LIF runs without a lif binary; $LIF_ROOT is not $LIF.
 func TestEmptyLifPathRunsTasksThatDoNotUseLif(t *testing.T) {
 	old := LifPath
@@ -437,7 +454,9 @@ func TestTP23_ShellFallbackWithoutPath(t *testing.T) {
 }
 
 // Windows has no signals: a killed step exits with 1 there, which must not
-// show as the step's own exit code.
+// show as the step's own exit code. On Unix the step dies of SIGKILL and takes
+// the signal branch, so the test passes there with or without the fix; it
+// guards the fix on Windows.
 func TestCancelledStepHasNoExitCode(t *testing.T) {
 	root := t.TempDir()
 	set := Set{Root: root, Project: map[string]config.Task{"x": steps(pick("touch ready; sleep 20",

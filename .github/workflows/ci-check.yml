@@ -1,0 +1,15 @@
+# Throwaway: verifies the #35 review changes on real runners before they are
+# pushed. Never part of the PR branch.
+name: ci-check
+
+on:
+  push:
+    branches: ["ci-check-review-35"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tip:
+    uses: ./.github/workflows/test.yml

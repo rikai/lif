@@ -3,7 +3,9 @@ package stepshell
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -71,5 +73,24 @@ func TestMultiLineScriptIsOneScript(t *testing.T) {
 	out, err := output(t, pick("v=1\necho \"$v\"", "$v = 1\nWrite-Output $v"), nil, true)
 	if err != nil || out != "1\n" {
 		t.Fatalf("out = %q, err = %v; want 1", out, err)
+	}
+}
+
+// With an empty PATH and SystemRoot, PowerShell is still an absolute path to
+// Windows PowerShell: os/exec would look a relative one up in the step's
+// directory. PowerShell itself does not start without SystemRoot, so the test
+// only checks the path.
+func TestPowerShellWithoutPathOrSystemRoot(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("steps run in sh here")
+	}
+	t.Setenv("PATH", "")
+	t.Setenv("SystemRoot", "")
+	ps := PowerShell()
+	if !filepath.IsAbs(ps) || !strings.EqualFold(filepath.Base(ps), "powershell.exe") {
+		t.Fatalf("PowerShell() = %q, want an absolute path to powershell.exe", ps)
+	}
+	if _, err := os.Stat(ps); err != nil {
+		t.Fatal(err)
 	}
 }
