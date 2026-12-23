@@ -1,0 +1,60 @@
+# Throwaway: verifies the free server port fix before its PR is opened.
+# Never part of the PR branch.
+name: ci-check
+
+on:
+  push:
+    branches: ["ci-check-test-free-server-port"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tip:
+    uses: ./.github/workflows/test.yml
+
+  # Something listens on 8080: the base must fail, the fix must pass.
+  with-8080:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            sha: aa95df03aab36fc4aa256176fca27be299bddda5
+            expect: fail
+          - name: fix
+            sha: 9a2c5b47ceb29b99951ed23decf5f7cddd018def
+            expect: pass
+    name: with-8080 (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.sha }}
+      - name: Install mise
+        run: |
+          curl https://mise.run | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/share/mise/shims" >> $GITHUB_PATH
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: mise run deps
+      - run: mise build
+      - name: Listen on 8080
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          curl -sf -o /dev/null http://127.0.0.1:8080/
+      - name: Go tests of the rename guard packages
+        run: |
+          set +e
+          go test ./pkg/itemcore/ ./internal/commands/ 2>&1 | tee out.txt
+          rc=${PIPESTATUS[0]}
+          grep -E "^--- FAIL" out.txt || true
+          if [ "${{ matrix.expect }}" = pass ]; then exit $rc; fi
+          grep -q "lif-serve appears to be running on port 8080" out.txt && [ $rc -ne 0 ]
